@@ -60,15 +60,14 @@ The Docker bridge subnets (`10.200.0.0/16` and `10.201.0.0/16`) are pinned so th
 | `.env`, `.env.example` | Main server credentials, CPU pinning, domain, backup settings |
 | `start-contest.sh`, `start-contest-ethernet.sh`, `judges.sh` | Main server launchers and automatic CPU-core judgehost sizing |
 | `stop-contest.sh`, `nuke-everything.sh` | Stop containers cleanly (keep DB) or destroy containers and `dj-db-data` |
-| `apply-reset.sh`, `reset-cluster.sql` | Purge contests and teams while keeping `admin`, `tbk`, `judgehost`, `spectator` |
-| `setup-demo-contest.sh`, `demo_problems/` | Create demo contest (`demo`) and upload problems A (`Print TBK`) and B (`Print 0 to 9`) |
+| `apply-reset.sh`, `reset-cluster.sql` | Purge contests and teams while keeping `admin`, `judgehost`, `spectator` |
+| `setup-demo-contest.sh` | Generate `demo_problems/` and upload demo problems A and B |
 | `add-players.sh`, `add-players.sql` | Create 30 team/user accounts (`player1` through `player30`) |
 | `custom-templates/` | Custom Twig templates, `hive-theme.css`, logos, and favicons |
 | `auto-backup.sh`, `serve-backups.sh`, `sync-backup-to-remote.sh` | 1-minute hot backup daemon and HTTP/SSH distribution to PC 2 |
 | `deploy-to-pc2-ssh.sh`, `export-to-pc2-package.sh`, `setup-pc2.sh` | Deploy PC 2 over SSH, offline USB archive, or local script |
 | `pc2-standby-and-judges/` | Standalone directory with remote judge, backup pull, and failover scripts |
 | `launch-presentation.sh`, `sync-contest.sh`, `sync-contest.py`, `presentation/` | Read-only ICPC Resolver award ceremony |
-| `qa_test_suite.py`, `orchestrator.py` | Functional QA suite (stdlib) and Codeforces/Polygon problem scraper |
 
 ## 2. Host requirements and pre-flight checks
 
@@ -213,7 +212,7 @@ Override in `.env` (for example `JUDGE_COUNT=4` and `JUDGE_RESERVED_CORES=4`) an
 | Action | Command | Effect on data |
 |---|---|---|
 | Stop cluster and daemons | `./stop-contest.sh` | Kills `auto-backup.sh`, `sync-contest`, `serve-backups.sh`, `pull-backups.sh`, `sync-backup-to-remote.sh`, and `avahi-publish-address`; stops all compose stacks; preserves `dj-db-data` volume |
-| Purge contests and teams only | `./apply-reset.sh` | Runs `reset-cluster.sql` against MariaDB, deletes all contests, submissions, clarifications, and teams, deletes users except `admin`, `tbk`, `judgehost`, `spectator`, and re-syncs `admin` (`DOMJUDGE_ADMIN_PASSWORD`) and `spectator` (`spectator`) passwords |
+| Purge contests and teams only | `./apply-reset.sh` | Runs `reset-cluster.sql` against MariaDB, deletes all contests, submissions, clarifications, and teams, deletes users except `admin`, `judgehost`, `spectator`, and re-syncs `admin` (`DOMJUDGE_ADMIN_PASSWORD`) and `spectator` (`spectator`) passwords |
 | Complete teardown | `./nuke-everything.sh` | Prompts `[y/N]`, runs `docker compose down -v --remove-orphans` (destroys `dj-db-data` volume and standby/remote stacks), and resets `JUDGEDAEMON_PASSWORD` in `.env` to `placeholder_will_be_auto_updated` |
 
 Notes on `reset-cluster.sql`:
@@ -228,8 +227,6 @@ Notes on `reset-cluster.sql`:
 |---|---|---|
 | `./setup-demo-contest.sh` | Create a test contest (`demo`) | Creates contest `demo` (5h duration, freeze after 4h), generates `demo_problems/A.zip` (`Print TBK`) and `demo_problems/B.zip` (`Print 0 to 9`), uploads both via `POST /api/v4/contests/demo/problems`, clears Symfony cache |
 | `./add-players.sh` | Seed 30 practice accounts | Loads `add-players.sql` to create `player1` through `player30` (password equals username) and clears Symfony cache |
-| `./qa_test_suite.py` | Run automated smoke tests | Stdlib Python script targeting `http://127.0.0.1:8080`; verifies container health, UI rendering, language auto-detect, Python/C++ Accepted verdicts, Wrong Answer verdict, and scoreboard |
-| `./orchestrator.py` | Scrape Codeforces + upload to Polygon/DOMjudge | Hardcoded contest metadata and sample Polygon credentials; replace the API key, secret, and `DOMJUDGE_PASS` before running |
 
 Notes:
 - `start-contest.sh` prints `./.venv/bin/p2d` as a reminder in its banner, though `tools/polygon2domjudge.py` is not included on `main`. For standard contests, upload ICPC/DOMjudge problem `.zip` archives under `Jury -> Problems -> Import` or via `/api/v4/contests/<cid>/problems`.
@@ -487,7 +484,7 @@ Pre-stage check: verify the top-right badge reads `LIVE RESULTS` (green). If it 
 
 ### Contest-day checklist
 
-- [ ] Custom judgehost image built and `qa_test_suite.py` or demo submission verified while online
+- [ ] Custom judgehost image built and demo submission verified while online
 - [ ] Passwords changed in `.env` (`DOMJUDGE_ADMIN_PASSWORD`, `MYSQL_*`) and `demo` / `player1..30` disabled or removed
 - [ ] All modems configured: Modem 1 DHCP on, Modem 2+ unique IP + DHCP off + channel 1/6/11 + client isolation off + saved with `enregistrer`
 - [ ] Cables in `LAN` ports only (no WAN/DSL, no loops)

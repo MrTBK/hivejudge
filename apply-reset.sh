@@ -61,12 +61,11 @@ if [ "$(docker inspect -f '{{.State.Status}}' "${DOMSERVER_CONTAINER}" 2>/dev/nu
   docker exec -i "${DOMSERVER_CONTAINER}" /opt/domjudge/domserver/webapp/bin/console cache:clear >/dev/null 2>&1 || true
   echo -e "${GREEN}[✓] Admin and Spectator passwords synced via Symfony console.${NC}"
 else
-  echo -e "${YELLOW}[!] domserver container not running; passwords set via SQL hashes.${NC}"
+  echo -e "${YELLOW}[!] domserver container not running; run ./start-contest.sh to sync admin password from .env.${NC}"
 fi
 
 echo -e "${BLUE}[3/3]${NC} Cluster status summary:"
 echo -e "  - ${BOLD}Admin Account:${NC} admin / ${ADMIN_PW} (Full access)"
-echo -e "  - ${BOLD}User Account:${NC}  tbk (Admin role preserved)"
 echo -e "  - ${BOLD}System Account:${NC} judgehost (Daemon judge access preserved)"
 echo -e "  - ${BOLD}Spectator Account:${NC} spectator / spectator (Public view - Scoreboard remains frozen during freeze)"
 echo -e "  - ${BOLD}Contests:${NC} All purged (Ready for new contests)"

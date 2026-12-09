@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- DOMJUDGE CLUSTER RESET SCRIPT
--- Purges contests, resets users (admin, tbk, judgehost, spectator), sets passwords
+-- Purges contests, resets users (admin, judgehost, spectator), sets passwords
 -- ==============================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -39,15 +39,13 @@ DELETE FROM contest;
 -- 2. PURGE OBSOLETE / DEMO TEAMS
 DELETE FROM team;
 
--- 3. USER MANAGEMENT: KEEP ONLY 'admin', 'tbk', 'judgehost'
-DELETE FROM user WHERE username NOT IN ('admin', 'tbk', 'judgehost', 'spectator');
+-- 3. USER MANAGEMENT: KEEP ONLY 'admin', 'judgehost', 'spectator'
+DELETE FROM user WHERE username NOT IN ('admin', 'judgehost', 'spectator');
 DELETE FROM userrole WHERE userid NOT IN (SELECT userid FROM user);
 
--- 4. UPDATE ADMIN PASSWORD TO 22038570
--- Password hash generated with PHP password_hash("22038570", PASSWORD_BCRYPT)
-UPDATE user 
-SET password = '$2y$12$UQKtYynvOD3UxREQTH0krehl41jH5dMzx5eJfqmt50mCIDLh6Fez.',
-    enabled = 1
+-- 4. ENSURE ADMIN IS ACTIVE (password synced by apply-reset.sh from .env)
+UPDATE user
+SET enabled = 1
 WHERE username = 'admin';
 
 -- Ensure admin has role 'admin' (roleid = 1)
@@ -55,16 +53,7 @@ INSERT INTO userrole (userid, roleid)
 SELECT u.userid, 1 FROM user u WHERE u.username = 'admin'
 AND NOT EXISTS (SELECT 1 FROM userrole ur WHERE ur.userid = u.userid AND ur.roleid = 1);
 
--- 5. ENSURE 'tbk' USER IS ACTIVE WITH ADMIN ROLE
-INSERT INTO user (username, name, enabled)
-SELECT 'tbk', 'tbk', 1
-WHERE NOT EXISTS (SELECT 1 FROM user WHERE username = 'tbk');
-
-INSERT INTO userrole (userid, roleid)
-SELECT u.userid, 1 FROM user u WHERE u.username = 'tbk'
-AND NOT EXISTS (SELECT 1 FROM userrole ur WHERE ur.userid = u.userid AND ur.roleid = 1);
-
--- 6. ENSURE 'judgehost' SYSTEM USER IS ACTIVE WITH JUDGEHOST ROLE (roleid = 5)
+-- 5. ENSURE 'judgehost' SYSTEM USER IS ACTIVE WITH JUDGEHOST ROLE (roleid = 5)
 INSERT INTO user (username, name, enabled)
 SELECT 'judgehost', 'User for judgedaemons', 1
 WHERE NOT EXISTS (SELECT 1 FROM user WHERE username = 'judgehost');
@@ -73,7 +62,7 @@ INSERT INTO userrole (userid, roleid)
 SELECT u.userid, 5 FROM user u WHERE u.username = 'judgehost'
 AND NOT EXISTS (SELECT 1 FROM userrole ur WHERE ur.userid = u.userid AND ur.roleid = 5);
 
--- 7. CREATE 'spectator' ACCOUNT (Public / View-Only: API Reader, NO Jury Role)
+-- 6. CREATE 'spectator' ACCOUNT (Public / View-Only: API Reader, NO Jury Role)
 -- Keeps the scoreboard FROZEN during freeze time (cannot view unfrozen jury standings)
 -- Password hash generated with PHP password_hash("spectator", PASSWORD_BCRYPT)
 INSERT INTO user (username, name, email, password, enabled)

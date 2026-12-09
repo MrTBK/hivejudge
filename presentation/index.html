@@ -1,0 +1,1590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ICPC Scoreboard Resolver</title>
+  <!-- Inline, so the static server never logs a 404 mid-ceremony. -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='13' font-size='13'%3E%F0%9F%8F%86%3C/text%3E%3C/svg%3E">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- GSAP & Canvas Confetti -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0A0D14;
+      --bg-surface: #0F141E;
+      --border-subtle: rgba(255, 255, 255, 0.07);
+      --border-hover: rgba(255, 255, 255, 0.15);
+      
+      --text-main: #F1F5F9;
+      --text-muted: #64748B;
+      --text-dim: #475569;
+      
+      --accent-orange: #FF5A00;
+      --green-ac: #10B981;
+      --green-ac-text: #022C17;
+      --red-wa: #EF4444;
+      --amber-pending: #F59E0B;
+      
+      --gold: #F59E0B;
+      --silver: #94A3B8;
+      --bronze: #D97706;
+      
+      --font-display: 'Outfit', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+
+      /* Set at runtime from the loaded contest: drives row height and the
+         width split between the team column and the problem columns. */
+      --row-count: 10;
+      --prob-count: 8;
+      --prob-col-width: 6.3%;
+      --team-col-width: 34.5%;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      height: 100vh;
+      max-height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: var(--font-display);
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+    }
+
+    /* Clean, non-distracting background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(255, 90, 0, 0.05) 0%, transparent 50%),
+        radial-gradient(circle at 50% 100%, rgba(15, 23, 42, 0.6) 0%, transparent 60%);
+    }
+
+    /* Strict 100vh Layout */
+    main.stage-main {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 0.8rem 1.6rem;
+      max-width: 1720px;
+      width: 100%;
+      margin: 0 auto;
+      height: 100vh;
+      max-height: 100vh;
+      min-height: 0;
+      justify-content: center;
+    }
+
+    header.stage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0 0.15rem 0.55rem;
+      flex: 0 0 auto;
+    }
+
+    header.stage-header.is-empty { display: none; }
+
+    .contest-title {
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #E2E8F0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .contest-sub {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-top: 0.12rem;
+    }
+
+    .data-badge {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.3rem 0.6rem;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .data-badge.live {
+      color: var(--green-ac);
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .density-warning {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--amber-pending);
+      white-space: nowrap;
+    }
+
+    .data-badge.demo {
+      color: var(--amber-pending);
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    /* Many teams on screen: tighten type so every row still fits. */
+    body.compact .team-cell-affil { font-size: 0.56rem; }
+    body.compact .prob-badge { font-size: 0.64rem; }
+    body.compact table.icpc-table tbody td.cell-rank .rank-num { font-size: 0.85rem; }
+    body.compact table.icpc-table tbody td { padding-top: 0; padding-bottom: 0; }
+    body.compact table.icpc-table tbody td,
+    body.dense table.icpc-table tbody td { line-height: 0; }
+
+    /* Applied by fitRowsToCard() when even compact rows would not fit. */
+    body.dense .team-cell-affil { display: none; }
+    body.dense .frozen-tag { display: none; }
+    body.dense .prob-badge { font-size: 0.58rem; border-radius: 4px; }
+    body.dense table.icpc-table tbody td { padding-top: 0; padding-bottom: 0; }
+    body.dense table.icpc-table tbody td.cell-rank .rank-num { font-size: 0.78rem; }
+
+    .scoreboard-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.7);
+      flex: 0 1 auto;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      max-height: 100%;
+    }
+
+    /* Clean Suspense Dimming (No heavy GPU blur) */
+    .scoreboard-card.in-suspense tr:not(.row-active) {
+      opacity: 0.35;
+      transition: opacity 0.25s ease;
+    }
+
+    table.icpc-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    table.icpc-table thead th {
+      background: #0B0E17;
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 0.5rem 0.65rem;
+      text-align: center;
+      border-bottom: 1px solid var(--border-subtle);
+      height: 48px;
+    }
+
+    table.icpc-table thead th.col-rank { width: 6.5%; }
+    table.icpc-table thead th.col-team { width: var(--team-col-width); text-align: left; }
+    table.icpc-table thead th.col-prob { width: var(--prob-col-width); }
+    table.icpc-table thead th.col-score { width: 7.5%; }
+
+    /* Colored Problem Header Cell */
+    .prob-header-box {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .prob-balloon-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .prob-header-letter {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.8rem;
+      line-height: 1;
+    }
+
+    table.icpc-table tbody {
+      position: relative;
+    }
+
+    table.icpc-table tbody tr {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      position: relative;
+      background: transparent;
+      will-change: transform;
+      height: var(--row-height, calc((100vh - 48px - 1.6rem - var(--title-space, 0px)) / var(--row-count)));
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+
+    table.icpc-table tbody tr:hover {
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    /* Active Highlighted Team Row */
+    table.icpc-table tbody tr.row-active {
+      background: rgba(255, 90, 0, 0.07) !important;
+      border-left: 3px solid var(--accent-orange);
+      z-index: 10;
+    }
+
+    /* Climbing Animation State */
+    table.icpc-table tbody tr.row-climbing {
+      background: rgba(255, 90, 0, 0.16) !important;
+      border-left: 3px solid var(--accent-orange);
+    }
+
+    table.icpc-table tbody td {
+      overflow: hidden;
+      padding: 0.35rem 0.65rem;
+      text-align: center;
+      vertical-align: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.icpc-table tbody td.cell-rank {
+      text-align: center;
+    }
+
+    .rank-num {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--text-dim);
+      line-height: 1;
+    }
+
+    table.icpc-table tbody tr:nth-child(1) .rank-num { color: var(--gold); }
+    table.icpc-table tbody tr:nth-child(2) .rank-num { color: var(--silver); }
+    table.icpc-table tbody tr:nth-child(3) .rank-num { color: var(--bronze); }
+
+    .frozen-tag {
+      font-family: var(--font-mono);
+      line-height: 1.15;
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: var(--text-dim);
+      letter-spacing: 0.04em;
+      margin-top: 2px;
+    }
+
+    table.icpc-table tbody td.cell-team {
+      text-align: left;
+    }
+
+    .team-cell-wrap {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .team-cell-name {
+      font-weight: 700;
+      line-height: 1.15;
+      font-size: var(--name-fs, 0.95rem);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .team-cell-affil {
+      line-height: 1.15;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .resolving-pill {
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
+      font-weight: 800;
+      padding: 0.12rem 0.45rem;
+      border-radius: 4px;
+      background: var(--accent-orange);
+      color: #000;
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+    }
+
+    .finalized-pill {
+      font-family: var(--font-mono);
+      font-size: 0.56rem;
+      font-weight: 700;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #34D399;
+      flex-shrink: 0;
+    }
+
+    /* Clean Problem Badges */
+    .prob-badge {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: var(--badge-w, 38px);
+      height: var(--badge-h, 38px);
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.78rem;
+      line-height: 1;
+      margin: 0 auto;
+      transition: transform 0.2s ease;
+      position: relative;
+    }
+
+    .prob-badge.ac {
+      background: var(--green-ac);
+      color: var(--green-ac-text);
+      font-weight: 800;
+    }
+
+    .prob-badge.wa {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #F87171;
+    }
+
+    .prob-badge.pending {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1.5px solid var(--amber-pending);
+      color: #FBBF24;
+      font-weight: 800;
+    }
+
+    /* Spotlight Pulsing on the Target Pending Problem */
+    .prob-badge.suspense-active {
+      transform: scale(1.18) !important;
+      border: 2px solid #FFF !important;
+      background: #FFF !important;
+      color: #000 !important;
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+      z-index: 50;
+    }
+
+    .prob-badge.unsubmitted {
+      color: rgba(255, 255, 255, 0.12);
+      font-size: 0.85rem;
+    }
+
+    .prob-subtext {
+      font-size: 0.58rem;
+      opacity: 0.85;
+      margin-top: 1px;
+    }
+
+    .cell-solved {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #FFF;
+    }
+
+    .cell-penalty {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Ultra-Minimal Bottom-Right Controls */
+    .discreet-controls {
+      position: fixed;
+      bottom: 1rem;
+      right: 1.5rem;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      opacity: 0.2;
+      transition: opacity 0.2s ease;
+      background: rgba(15, 20, 30, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 0.25rem 0.5rem;
+    }
+
+    .discreet-controls:hover {
+      opacity: 0.9;
+    }
+
+    .btn-discreet {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 0.25rem 0.45rem;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      transition: all 0.15s ease;
+    }
+
+    .btn-discreet:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #FFF;
+    }
+
+    .btn-discreet.active {
+      color: var(--green-ac);
+    }
+
+    /* Champion Modal */
+    .champion-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      backdrop-filter: blur(12px);
+      z-index: 300;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+    }
+
+    .champion-modal.open {
+      display: flex;
+    }
+
+    .champion-box {
+      background: #0F1420;
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      border-radius: 20px;
+      padding: 2.5rem 3.5rem;
+      max-width: 580px;
+      width: 90%;
+      box-shadow: 0 0 60px rgba(245, 158, 11, 0.2);
+    }
+
+    .champion-crown {
+      font-size: 3.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .champion-box h2 {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: #FFF;
+      margin-bottom: 0.3rem;
+    }
+
+    .champion-box p.champ-affil {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+    }
+
+    .btn-champ-close {
+      background: #FFF;
+      border: none;
+      color: #000;
+      font-weight: 700;
+      padding: 0.65rem 1.8rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 99;
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg"></div>
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Scoreboard Stage (Strict 100vh, Zero Scroll, Clean Aesthetic) -->
+  <main class="stage-main">
+    <header class="stage-header is-empty" id="stage-header">
+      <div>
+        <div class="contest-title" id="contest-title"></div>
+        <div class="contest-sub" id="contest-sub"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:0.6rem;">
+        <div class="density-warning" id="density-warning" style="display:none;"></div>
+        <div class="data-badge" id="data-badge"></div>
+      </div>
+    </header>
+    <div class="scoreboard-card" id="scoreboard-card">
+      <table class="icpc-table" id="scoreboard-table">
+        <thead>
+          <tr>
+            <th class="col-rank">#</th>
+            <th class="col-team">Team</th>
+            <!-- Colored Problem Headers (A through H) -->
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #3B82F6;"></span>
+                <span class="prob-header-letter" style="color: #60A5FA;">A</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #10B981;"></span>
+                <span class="prob-header-letter" style="color: #34D399;">B</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #F59E0B;"></span>
+                <span class="prob-header-letter" style="color: #FBBF24;">C</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #EF4444;"></span>
+                <span class="prob-header-letter" style="color: #F87171;">D</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #8B5CF6;"></span>
+                <span class="prob-header-letter" style="color: #A78BFA;">E</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #06B6D4;"></span>
+                <span class="prob-header-letter" style="color: #22D3EE;">F</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #EC4899;"></span>
+                <span class="prob-header-letter" style="color: #F472B6;">G</span>
+              </div>
+            </th>
+            <th class="col-prob">
+              <div class="prob-header-box">
+                <span class="prob-balloon-dot" style="background: #F97316;"></span>
+                <span class="prob-header-letter" style="color: #FB923C;">H</span>
+              </div>
+            </th>
+            <th class="col-score">Solved</th>
+            <th class="col-score">Penalty</th>
+          </tr>
+        </thead>
+        <tbody id="scoreboard-tbody">
+          <!-- Dynamically populated rows -->
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Minimal Bottom-Right Controls -->
+  <div class="discreet-controls">
+    <button class="btn-discreet" id="btn-auto-toggle" title="Auto-Play (A)">
+      <span id="auto-icon">▶</span>
+      <span id="auto-text">Auto</span>
+    </button>
+    <button class="btn-discreet" id="btn-sound-toggle" title="Sound (M)">🔊</button>
+    <button class="btn-discreet" id="btn-reset" title="Reset (R)">↺</button>
+    <button class="btn-discreet" id="btn-fullscreen" title="Fullscreen (F)">⛶</button>
+  </div>
+
+  <!-- Champion Celebration Modal -->
+  <div class="champion-modal" id="champion-modal">
+    <div class="champion-box">
+      <div class="champion-crown">🏆</div>
+      <h2 id="champion-name">Team Alpha</h2>
+      <p class="champ-affil" id="champion-sub">GRAND CHAMPION</p>
+      <div style="display: flex; justify-content: center; gap: 2.5rem; margin-bottom: 2rem; font-family: var(--font-mono);">
+        <div><span style="color: var(--text-muted); font-size: 0.75rem; display: block;">SOLVED</span><span style="font-size: 1.6rem; font-weight: 800; color: #FFF;" id="champ-solved">8</span></div>
+        <div><span style="color: var(--text-muted); font-size: 0.75rem; display: block;">PENALTY</span><span style="font-size: 1.6rem; font-weight: 800; color: #FFF;" id="champ-time">412m</span></div>
+      </div>
+      <button class="btn-champ-close" id="btn-close-champion">Done</button>
+    </div>
+  </div>
+
+  <!-- Audio Synthesizer, Two-Phase Manual Resolver & GSAP FLIP Engine -->
+  <script>
+    // --- Clean Procedural Audio ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playSuspenseHeartbeat(isTop3 = false) {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const baseFreq = isTop3 ? 88 : 72;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(30, now + 0.12);
+        gain.gain.setValueAtTime(isTop3 ? 0.5 : 0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+
+      playAccepted() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 - E5 - G5 - C6
+        notes.forEach((freq, idx) => {
+          const t = now + idx * 0.05;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.3, t);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.6);
+        });
+      }
+
+      playRejected() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(130, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.3);
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+
+      playRankJump() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.65);
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.7);
+      }
+
+      playChampionFanfare() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const fanfare = [
+          { f: 293.66, t: 0.0, d: 0.2 },
+          { f: 392.00, t: 0.18, d: 0.2 },
+          { f: 440.00, t: 0.36, d: 0.22 },
+          { f: 587.33, t: 0.58, d: 1.8 }
+        ];
+        fanfare.forEach(n => {
+          const t = now + n.t;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(n.f, t);
+          gain.gain.setValueAtTime(0.35, t);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + n.d);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + n.d);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+    const myConfetti = confetti.create(document.getElementById('confetti-canvas'), { resize: true, useWorker: true });
+
+    // --- Dataset: 10 Finalist Teams ---
+    function generateDataset() {
+      const problemsList = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+      const rawTeams = [
+        {
+          id: 'team-1', name: 'Alpha Shinobi', affil: 'National University',
+          frozenSolved: 7, frozenPenalty: 520,
+          pending: [{ prob: 'G', result: 'AC', time: 275, attempts: 2 }]
+        },
+        {
+          id: 'team-2', name: 'Bravo Byte', affil: 'Polytechnic Institute',
+          frozenSolved: 6, frozenPenalty: 430,
+          pending: []
+        },
+        {
+          id: 'team-3', name: 'Charlie Clan', affil: 'Faculty of Sciences',
+          frozenSolved: 6, frozenPenalty: 460,
+          pending: [{ prob: 'H', result: 'AC', time: 285, attempts: 1 }]
+        },
+        {
+          id: 'team-4', name: 'Delta Dynamic', affil: 'Engineering School',
+          frozenSolved: 5, frozenPenalty: 340,
+          pending: [
+            { prob: 'E', result: 'WA', time: 250, attempts: 2 },
+            { prob: 'G', result: 'AC', time: 282, attempts: 3 }
+          ]
+        },
+        {
+          id: 'team-5', name: 'Echo Engine', affil: 'Tech Academy',
+          frozenSolved: 5, frozenPenalty: 390,
+          pending: [
+            { prob: 'F', result: 'AC', time: 260, attempts: 1 },
+            { prob: 'H', result: 'WA', time: 295, attempts: 2 }
+          ]
+        },
+        {
+          id: 'team-6', name: 'Foxtrot Force', affil: 'Higher Institute of CS',
+          frozenSolved: 4, frozenPenalty: 340,
+          pending: [{ prob: 'E', result: 'WA', time: 270, attempts: 1 }]
+        },
+        {
+          id: 'team-7', name: 'Golf Greedy', affil: 'Central University',
+          frozenSolved: 4, frozenPenalty: 380,
+          pending: [{ prob: 'D', result: 'AC', time: 265, attempts: 2 }]
+        },
+        {
+          id: 'team-8', name: 'Hotel Hackers', affil: 'College of Technology',
+          frozenSolved: 3, frozenPenalty: 240,
+          pending: [{ prob: 'F', result: 'AC', time: 280, attempts: 1 }]
+        },
+        {
+          id: 'team-9', name: 'India Iterators', affil: 'Information School',
+          frozenSolved: 3, frozenPenalty: 290,
+          pending: [{ prob: 'C', result: 'WA', time: 255, attempts: 1 }]
+        },
+        {
+          id: 'team-10', name: 'Juliet Juggernauts', affil: 'Cyber Institute',
+          frozenSolved: 2, frozenPenalty: 190,
+          pending: [
+            { prob: 'D', result: 'AC', time: 260, attempts: 2 },
+            { prob: 'F', result: 'AC', time: 290, attempts: 1 }
+          ]
+        }
+      ];
+
+      return rawTeams.map(t => {
+        const probs = {};
+        problemsList.forEach((p, pIdx) => {
+          if (pIdx < t.frozenSolved) {
+            probs[p] = { status: 'ac', tries: 1, time: 40 + pIdx * 35 };
+          } else {
+            probs[p] = { status: 'unsubmitted', tries: 0, time: 0 };
+          }
+        });
+
+        t.pending.forEach(pend => {
+          probs[pend.prob] = {
+            status: 'pending',
+            tries: pend.attempts,
+            time: pend.time,
+            finalResult: pend.result
+          };
+        });
+
+        return {
+          id: t.id,
+          name: t.name,
+          affil: t.affil,
+          problems: probs,
+          frozenSolved: t.frozenSolved,
+          frozenPenalty: t.frozenPenalty,
+          frozenRank: 0,
+          currentSolved: t.frozenSolved,
+          currentPenalty: t.frozenPenalty,
+          currentRank: 0,
+          pendingQueue: [...t.pending]
+        };
+      });
+    }
+
+    // --- State Variables ---
+    let contestData = [];
+    let contestProblems = [
+      { label: 'A', color: '#3B82F6' },
+      { label: 'B', color: '#10B981' },
+      { label: 'C', color: '#F59E0B' },
+      { label: 'D', color: '#EF4444' },
+      { label: 'E', color: '#8B5CF6' },
+      { label: 'F', color: '#06B6D4' },
+      { label: 'G', color: '#EC4899' },
+      { label: 'H', color: '#F97316' }
+    ];
+    // Below this per-row height the normal two-line row no longer fits.
+    const DENSE_THRESHOLD_PX = 34;
+    // Below this the board stops being readable from the back of a room.
+    // 50 teams lands at ~19px and still fits, so only flag tighter than that.
+    const LEGIBLE_ROW_PX = 18;
+    // Above this rows stop looking like a scoreboard and start looking like bands.
+    const MAX_ROW_PX = 104;
+    let penaltyTime = 20;          // minutes added per rejected try, from the contest
+    let contestTitle = '';
+    let dataSource = 'demo';       // 'domjudge' once real data is loaded
+    let contestMeta = null;
+    let isAutoPlaying = false;
+    let autoTimer = null;
+    let isAnimating = false;
+
+    // Manual Step Beats:
+    // 'READY_FOR_NEXT' -> Host taps -> Spotlights pending cell ('IN_SUSPENSE')
+    // 'IN_SUSPENSE'   -> Host taps -> Reveals Accepted or Rejected ('READY_FOR_NEXT')
+    let currentStepPhase = 'READY_FOR_NEXT';
+    let currentTargetTeam = null;
+    let currentPendingItem = null;
+    let heartPulseInterval = null;
+
+    const tbody = document.getElementById('scoreboard-tbody');
+    const scoreboardCard = document.getElementById('scoreboard-card');
+    const championModal = document.getElementById('champion-modal');
+    const championName = document.getElementById('champion-name');
+    const champSolved = document.getElementById('champ-solved');
+    const champTime = document.getElementById('champ-time');
+
+    // Column layout is: [#] [Team] [...problems] [Solved] [Penalty].
+    // nth-child is 1-based, so the first problem sits at 3.
+    function problemColumnIndex(label) {
+      const idx = contestProblems.findIndex(p => p.label === label);
+      return idx < 0 ? -1 : 3 + idx;
+    }
+
+    function sortAndRankTeams(teams) {
+      teams.sort((a, b) => {
+        if (b.currentSolved !== a.currentSolved) {
+          return b.currentSolved - a.currentSolved;
+        }
+        return a.currentPenalty - b.currentPenalty;
+      });
+      teams.forEach((t, i) => {
+        t.currentRank = i + 1;
+      });
+    }
+
+    // Finds the LOWEST ranked team on the CURRENT board with pending submissions
+    function findNextResolvingTarget() {
+      const unresolvedTeams = contestData.filter(t => t.pendingQueue.length > 0);
+      if (unresolvedTeams.length === 0) return null;
+      unresolvedTeams.sort((a, b) => b.currentRank - a.currentRank);
+      return unresolvedTeams[0];
+    }
+
+    const DEFAULT_PROBLEM_COLORS = [
+      '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
+      '#06B6D4', '#EC4899', '#F97316', '#84CC16', '#A855F7',
+      '#14B8A6', '#F43F5E', '#6366F1', '#EAB308', '#22C55E'
+    ];
+
+    // Teams arrive from sync-contest.py already ranked on the frozen board, but
+    // be defensive: anything missing is filled in so a partial export still runs.
+    function normalizeTeam(raw, idx) {
+      const team = {
+        id: String(raw.id != null ? raw.id : 'team-' + idx),
+        name: raw.name || ('Team ' + (idx + 1)),
+        affil: raw.affil || '',
+        problems: {},
+        frozenSolved: Number(raw.frozenSolved) || 0,
+        frozenPenalty: Number(raw.frozenPenalty) || 0,
+        frozenRank: Number(raw.frozenRank) || 0,
+        currentSolved: 0,
+        currentPenalty: 0,
+        currentRank: 0,
+        pendingQueue: []
+      };
+
+      contestProblems.forEach(p => {
+        const cell = (raw.problems || {})[p.label];
+        team.problems[p.label] = cell
+          ? {
+              status: cell.status || 'unsubmitted',
+              tries: Number(cell.tries) || 0,
+              time: Number(cell.time) || 0,
+              finalResult: cell.finalResult
+            }
+          : { status: 'unsubmitted', tries: 0, time: 0 };
+      });
+
+      const known = new Set(contestProblems.map(p => p.label));
+      team.pendingQueue = (raw.pendingQueue || [])
+        .filter(q => q && known.has(q.prob))
+        .map(q => ({
+          prob: q.prob,
+          result: q.result === 'AC' ? 'AC' : 'WA',
+          time: Number(q.time) || 0,
+          attempts: Math.max(1, Number(q.attempts) || 1)
+        }));
+
+      team.currentSolved = team.frozenSolved;
+      team.currentPenalty = team.frozenPenalty;
+      return team;
+    }
+
+    async function loadContestData() {
+      try {
+        const res = await fetch('contest-data.json?t=' + Date.now());
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.teams) && data.teams.length > 0) {
+            if (Array.isArray(data.problems) && data.problems.length > 0) {
+              contestProblems = data.problems.map((p, idx) => ({
+                label: String(p.label || String.fromCharCode(65 + idx)),
+                color: p.color || DEFAULT_PROBLEM_COLORS[idx % DEFAULT_PROBLEM_COLORS.length]
+              }));
+            }
+            if (Number(data.penaltyTime) > 0) penaltyTime = Number(data.penaltyTime);
+            contestTitle = data.contestTitle || '';
+            contestMeta = data.meta || null;
+            dataSource = data.source === 'domjudge' ? 'domjudge' : 'file';
+            return data.teams.map(normalizeTeam);
+          }
+        }
+      } catch (e) {
+        // No export present (or it is unreadable): fall back to the demo board.
+      }
+      dataSource = 'demo';
+      contestTitle = '';
+      contestMeta = null;
+      penaltyTime = 20;
+      return generateDataset();
+    }
+
+    // Row height and column widths are driven by how many teams and problems
+    // this contest actually has, so the board always fills the screen exactly.
+    function applyLayoutMetrics() {
+      const root = document.documentElement;
+      const probCount = Math.max(1, contestProblems.length);
+      const teamCount = Math.max(1, contestData.length);
+
+      // Fixed columns: rank 6.5% + two score columns at 7.5% = 21.5%.
+      // The remaining 78.5% is split between the team name and the problems.
+      // At 8 problems this reproduces the original 34.5% / 6.3% split.
+      const FREE = 78.5;
+      const NOMINAL_TEAM_W = 34.5;
+      const probW = Math.min(14, Math.max(3.2, (FREE - NOMINAL_TEAM_W) / probCount));
+      const teamW = Math.max(20, FREE - probW * probCount);
+
+      root.style.setProperty('--prob-count', String(probCount));
+      root.style.setProperty('--prob-col-width', probW.toFixed(3) + '%');
+      root.style.setProperty('--team-col-width', teamW.toFixed(3) + '%');
+      // Never fewer than 6 slots, or a 2-team board gets comically tall rows.
+      root.style.setProperty('--row-count', String(Math.max(6, teamCount)));
+
+      const header = document.getElementById('stage-header');
+      const showHeader = Boolean(contestTitle) || dataSource === 'demo';
+      header.classList.toggle('is-empty', !showHeader);
+
+      document.body.classList.toggle('compact', teamCount > 16);
+    }
+
+    function renderContestHeader() {
+      const titleEl = document.getElementById('contest-title');
+      const subEl = document.getElementById('contest-sub');
+      const badge = document.getElementById('data-badge');
+
+      if (dataSource === 'demo') {
+        titleEl.innerText = 'Demo Scoreboard';
+        subEl.innerText = 'No contest export found — run ./sync-contest.sh';
+        badge.className = 'data-badge demo';
+        badge.innerText = 'Sample data';
+        measureHeaderSpace();
+        return;
+      }
+
+      titleEl.innerText = contestTitle || 'Contest Resolver';
+      const bits = [`${contestData.length} teams`, `${contestProblems.length} problems`];
+      const pending = contestData.reduce((n, t) => n + t.pendingQueue.length, 0);
+      bits.push(pending === 1 ? '1 reveal' : `${pending} reveals`);
+      if (contestMeta && contestMeta.freezeAtMinutes != null) {
+        bits.push(`freeze at ${contestMeta.freezeAtMinutes}m`);
+      }
+      subEl.innerText = bits.join(' · ');
+      badge.className = 'data-badge live';
+      badge.innerText = 'Live results';
+      measureHeaderSpace();
+    }
+
+    // The rows divide up whatever vertical space the header leaves behind.
+    function measureHeaderSpace() {
+      const header = document.getElementById('stage-header');
+      const used = header.classList.contains('is-empty') ? 0 : header.offsetHeight;
+      document.documentElement.style.setProperty('--title-space', used + 'px');
+      fitRowsToCard();
+    }
+
+    // Deriving row height from 100vh arithmetic drifts by a few pixels (rem
+    // padding, borders, the header), which clips the bottom row. Measure the
+    // space the tbody actually has and divide that instead.
+    function fitRowsToCard() {
+      const rowCount = tbody.rows.length;
+      if (!rowCount) return;
+      const stage = document.querySelector('main.stage-main');
+      const thead = document.querySelector('table.icpc-table thead');
+      const header = document.getElementById('stage-header');
+      if (!stage) return;
+
+      const pad = getComputedStyle(stage);
+      const stageContent = stage.clientHeight
+        - parseFloat(pad.paddingTop || 0)
+        - parseFloat(pad.paddingBottom || 0);
+      const headerH = header && !header.classList.contains('is-empty')
+        ? header.offsetHeight : 0;
+      const CARD_BORDERS = 2;
+      const available = stageContent - headerH - CARD_BORDERS
+        - (thead ? thead.offsetHeight : 48);
+      if (available <= 0) return;
+
+      // Floor, so rounding can only ever leave a spare pixel, never steal one.
+      // Capped, so a short board keeps readable rows instead of giant bands;
+      // the card centres whatever is left over.
+      const rowHeight = Math.min(
+        MAX_ROW_PX,
+        Math.floor((available / rowCount) * 100) / 100
+      );
+
+      // Row content (two-line team cell, rank tag, badge) sets a hard minimum
+      // height. If that minimum exceeds the share each row gets, the table
+      // overflows the card and the bottom row is clipped - so go denser.
+      document.body.classList.toggle('dense', rowHeight < DENSE_THRESHOLD_PX);
+      document.documentElement.style.setProperty('--row-height', rowHeight + 'px');
+
+      // Team name scales with the row; clamped so it stays readable at the
+      // top end and never sets the floor at the bottom end.
+      const nameFs = Math.max(9, Math.min(15.2, rowHeight * 0.42));
+      document.documentElement.style.setProperty('--name-fs', nameFs.toFixed(2) + 'px');
+
+      // Keep the problem badge comfortably inside the row it sits in.
+      const badgeH = Math.max(12, Math.min(38, rowHeight - 8));
+      const badgeW = Math.max(20, Math.min(38, badgeH + 6));
+      document.documentElement.style.setProperty('--badge-h', badgeH.toFixed(2) + 'px');
+      document.documentElement.style.setProperty('--badge-w', badgeW.toFixed(2) + 'px');
+
+      reportDensity(rowHeight);
+    }
+
+    // A resolver reveals from the BOTTOM of the board upward, so a clipped
+    // bottom row hides exactly the teams being revealed first. Say so loudly
+    // rather than let the operator find out mid-ceremony.
+    function reportDensity(rowHeight) {
+      const warnEl = document.getElementById('density-warning');
+      if (!warnEl) return;
+      const rows = tbody.rows;
+      const last = rows[rows.length - 1];
+      const overflows = last
+        ? last.getBoundingClientRect().bottom > scoreboardCard.getBoundingClientRect().bottom + 1
+        : false;
+
+      if (overflows) {
+        warnEl.innerText = `⚠ ${rows.length} teams do not fit — bottom rows are cut off. Re-run with --top ${Math.max(10, rows.length - 10)}`;
+        warnEl.style.display = '';
+      } else if (rowHeight < LEGIBLE_ROW_PX) {
+        warnEl.innerText = `⚠ ${rows.length} teams is very dense — consider --top 30`;
+        warnEl.style.display = '';
+      } else {
+        warnEl.style.display = 'none';
+      }
+    }
+
+    // Fonts and the header settle a frame or two after the first paint, so take
+    // the measurement again once the layout has stopped moving.
+    function fitRowsWhenSettled() {
+      requestAnimationFrame(() => requestAnimationFrame(fitRowsToCard));
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(fitRowsToCard).catch(() => {});
+      }
+    }
+
+    function renderTableHeaders() {
+      const theadTr = document.querySelector('table.icpc-table thead tr');
+      if (!theadTr) return;
+      let probThs = '';
+      contestProblems.forEach(p => {
+        probThs += `
+          <th class="col-prob">
+            <div class="prob-header-box">
+              <span class="prob-balloon-dot" style="background: ${p.color};"></span>
+              <span class="prob-header-letter" style="color: ${p.color};">${p.label}</span>
+            </div>
+          </th>
+        `;
+      });
+
+      theadTr.innerHTML = `
+        <th class="col-rank">#</th>
+        <th class="col-team">Team</th>
+        ${probThs}
+        <th class="col-score">Solved</th>
+        <th class="col-score">Penalty</th>
+      `;
+    }
+
+    async function initializeCeremony() {
+      clearTimeout(autoTimer);
+      if (heartPulseInterval) {
+        clearInterval(heartPulseInterval);
+        heartPulseInterval = null;
+      }
+      isAutoPlaying = false;
+      updateAutoPlayButton();
+
+      contestData = await loadContestData();
+      renderTableHeaders();
+      applyLayoutMetrics();
+      renderContestHeader();
+
+      // Initial frozen sort
+      contestData.sort((a, b) => {
+        if (b.frozenSolved !== a.frozenSolved) return b.frozenSolved - a.frozenSolved;
+        return a.frozenPenalty - b.frozenPenalty;
+      });
+      contestData.forEach((t, i) => {
+        t.frozenRank = i + 1;
+        t.currentRank = i + 1;
+      });
+
+      currentStepPhase = 'READY_FOR_NEXT';
+      currentTargetTeam = null;
+      currentPendingItem = null;
+      isAnimating = false;
+      scoreboardCard.classList.remove('in-suspense');
+
+      renderTable();
+      // Rows exist now, so the fit can be measured for real.
+      fitRowsToCard();
+      fitRowsWhenSettled();
+    }
+
+    // --- Render Scoreboard Table ---
+    function renderTable() {
+      tbody.innerHTML = '';
+      const problems = contestProblems.map(p => p.label);
+
+      contestData.forEach(team => {
+        const tr = document.createElement('tr');
+        tr.id = `row-${team.id}`;
+        tr.dataset.teamId = team.id;
+
+        const isCurrentActive = (currentStepPhase === 'IN_SUSPENSE' && currentTargetTeam && currentTargetTeam.id === team.id);
+
+        if (isCurrentActive) {
+          tr.classList.add('row-active');
+        }
+
+        if (team.pendingQueue.length === 0) {
+          tr.classList.add('row-finalized');
+        }
+
+        let probCells = '';
+        problems.forEach(p => {
+          const pData = team.problems[p] || { status: 'unsubmitted' };
+          let badgeHtml = '';
+
+          if (pData.status === 'ac') {
+            badgeHtml = `<div class="prob-badge ac"><span>+${pData.tries}</span><span class="prob-subtext">${pData.time}</span></div>`;
+          } else if (pData.status === 'wa') {
+            badgeHtml = `<div class="prob-badge wa"><span>-${pData.tries}</span></div>`;
+          } else if (pData.status === 'pending') {
+            badgeHtml = `<div class="prob-badge pending"><span>?</span><span class="prob-subtext">+${pData.tries}</span></div>`;
+          } else {
+            badgeHtml = `<div class="prob-badge unsubmitted">·</div>`;
+          }
+
+          probCells += `<td>${badgeHtml}</td>`;
+        });
+
+        let statusTag = '';
+        if (isCurrentActive) {
+          statusTag = `<span class="resolving-pill">RESOLVING</span>`;
+        } else if (team.pendingQueue.length === 0) {
+          statusTag = `<span class="finalized-pill">✓ FINAL</span>`;
+        }
+
+        tr.innerHTML = `
+          <td class="cell-rank">
+            <div class="rank-num">#${team.currentRank}</div>
+            <div class="frozen-tag">F#${team.frozenRank}</div>
+          </td>
+          <td class="cell-team">
+            <div class="team-cell-wrap">
+              <span class="team-cell-name">
+                <span>${team.name}</span>
+                ${statusTag}
+              </span>
+              <span class="team-cell-affil">${team.affil}</span>
+            </div>
+          </td>
+          ${probCells}
+          <td class="cell-solved">${team.currentSolved}</td>
+          <td class="cell-penalty">${team.currentPenalty}m</td>
+        `;
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // --- In-Place Cell Update ---
+    function updateProblemCellInPlace(teamId, probLetter, status, tries, time) {
+      const problems = contestProblems.map(p => p.label);
+      const colIdx = 3 + problems.indexOf(probLetter);
+      const row = document.getElementById(`row-${teamId}`);
+      if (!row) return;
+
+      const cell = row.querySelector(`td:nth-child(${colIdx})`);
+      if (!cell) return;
+
+      if (status === 'ac') {
+        cell.innerHTML = `<div class="prob-badge ac"><span>+${tries}</span><span class="prob-subtext">${time}</span></div>`;
+      } else if (status === 'wa') {
+        cell.innerHTML = `<div class="prob-badge wa"><span>-${tries}</span></div>`;
+      }
+
+      const team = contestData.find(t => t.id === teamId);
+      if (team) {
+        const slvCell = row.querySelector('.cell-solved');
+        const penCell = row.querySelector('.cell-penalty');
+        if (slvCell) slvCell.innerText = team.currentSolved;
+        if (penCell) penCell.innerText = `${team.currentPenalty}m`;
+      }
+    }
+
+    // --- Authentic ICPC FLIP Animation ---
+    function animateSlowRankClimb(climbingTeamId, onComplete) {
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      const firstTops = new Map();
+      rows.forEach(r => {
+        firstTops.set(r.dataset.teamId, r.getBoundingClientRect().top);
+      });
+
+      sortAndRankTeams(contestData);
+
+      contestData.forEach(t => {
+        const r = document.getElementById(`row-${t.id}`);
+        if (r) {
+          const rankNumEl = r.querySelector('.rank-num');
+          if (rankNumEl) rankNumEl.innerText = `#${t.currentRank}`;
+          tbody.appendChild(r);
+        }
+      });
+
+      let anyMoved = false;
+      rows.forEach(r => {
+        const tId = r.dataset.teamId;
+        const firstTop = firstTops.get(tId);
+        const lastTop = r.getBoundingClientRect().top;
+        const deltaY = firstTop - lastTop;
+
+        if (Math.abs(deltaY) > 2) {
+          anyMoved = true;
+          const isClimbing = (tId === climbingTeamId);
+
+          if (isClimbing) {
+            r.classList.add('row-climbing');
+          }
+
+          gsap.fromTo(r,
+            { y: deltaY, zIndex: isClimbing ? 20 : 1 },
+            {
+              y: 0,
+              duration: 1.25,
+              ease: "power2.inOut",
+              clearProps: "zIndex",
+              onComplete: () => {
+                gsap.set(r, { clearProps: "transform" });
+                r.classList.remove('row-climbing');
+              }
+            }
+          );
+        }
+      });
+
+      setTimeout(() => {
+        if (onComplete) onComplete();
+      }, 1350);
+    }
+
+    // --- Manual Host-Controlled Step Beats ---
+    function executeNextStep() {
+      if (isAnimating) return;
+
+      if (currentStepPhase === 'READY_FOR_NEXT') {
+        // BEAT 1: Spotlight lowest team with pending
+        currentTargetTeam = findNextResolvingTarget();
+        if (!currentTargetTeam) {
+          showChampionCelebration();
+          return;
+        }
+
+        currentPendingItem = currentTargetTeam.pendingQueue[0];
+        const colIdx = problemColumnIndex(currentPendingItem.prob);
+
+        currentStepPhase = 'IN_SUSPENSE';
+        scoreboardCard.classList.add('in-suspense');
+        renderTable();
+
+        const row = document.getElementById(`row-${currentTargetTeam.id}`);
+        const cellBadge = row ? row.querySelector(`td:nth-child(${colIdx}) .prob-badge`) : null;
+        if (cellBadge) {
+          cellBadge.classList.add('suspense-active');
+        }
+
+        const isTop3 = (currentTargetTeam.currentRank <= 3);
+        sound.playSuspenseHeartbeat(isTop3);
+        if (heartPulseInterval) clearInterval(heartPulseInterval);
+        heartPulseInterval = setInterval(() => {
+          sound.playSuspenseHeartbeat(isTop3);
+        }, 550);
+
+        // STOPS AND WAITS FOR HOST!
+        if (isAutoPlaying) {
+          autoTimer = setTimeout(executeNextStep, isTop3 ? 2600 : 1800);
+        }
+
+      } else if (currentStepPhase === 'IN_SUSPENSE') {
+        // BEAT 2: Reveal Accepted or Rejected
+        if (heartPulseInterval) {
+          clearInterval(heartPulseInterval);
+          heartPulseInterval = null;
+        }
+
+        scoreboardCard.classList.remove('in-suspense');
+        const colIdx = problemColumnIndex(currentPendingItem.prob);
+        const row = document.getElementById(`row-${currentTargetTeam.id}`);
+        const cellBadge = row ? row.querySelector(`td:nth-child(${colIdx}) .prob-badge`) : null;
+        if (cellBadge) {
+          cellBadge.classList.remove('suspense-active');
+        }
+
+        currentTargetTeam.pendingQueue.shift();
+        const prevRank = currentTargetTeam.currentRank;
+
+        if (currentPendingItem.result === 'AC') {
+          currentTargetTeam.currentSolved += 1;
+          currentTargetTeam.currentPenalty += currentPendingItem.time
+            + ((currentPendingItem.attempts - 1) * penaltyTime);
+          currentTargetTeam.problems[currentPendingItem.prob] = {
+            status: 'ac',
+            tries: currentPendingItem.attempts,
+            time: currentPendingItem.time
+          };
+
+          updateProblemCellInPlace(currentTargetTeam.id, currentPendingItem.prob, 'ac', currentPendingItem.attempts, currentPendingItem.time);
+
+          const tempSorted = [...contestData];
+          sortAndRankTeams(tempSorted);
+          const targetRank = currentTargetTeam.currentRank;
+
+          if (targetRank < prevRank) {
+            sound.playRankJump();
+            myConfetti({ particleCount: 45, spread: 60, origin: { y: 0.6 } });
+
+            isAnimating = true;
+            animateSlowRankClimb(currentTargetTeam.id, () => {
+              isAnimating = false;
+              currentStepPhase = 'READY_FOR_NEXT';
+              renderTable();
+
+              // STOPS AT NEW RANK!
+              if (!findNextResolvingTarget()) {
+                setTimeout(showChampionCelebration, 1200);
+              } else if (isAutoPlaying) {
+                autoTimer = setTimeout(executeNextStep, 1500);
+              }
+            });
+            return;
+          } else {
+            sound.playAccepted();
+          }
+
+        } else {
+          // Rejected (WA)
+          sound.playRejected();
+          currentTargetTeam.problems[currentPendingItem.prob] = {
+            status: 'wa',
+            tries: currentPendingItem.attempts,
+            time: 0
+          };
+          updateProblemCellInPlace(currentTargetTeam.id, currentPendingItem.prob, 'wa', currentPendingItem.attempts, 0);
+        }
+
+        currentStepPhase = 'READY_FOR_NEXT';
+        renderTable();
+
+        // STOPS AND WAITS FOR HOST!
+        if (!findNextResolvingTarget()) {
+          setTimeout(showChampionCelebration, 1200);
+        } else if (isAutoPlaying) {
+          autoTimer = setTimeout(executeNextStep, 1500);
+        }
+      }
+    }
+
+    function updateAutoPlayButton() {
+      const btn = document.getElementById('btn-auto-toggle');
+      const icon = document.getElementById('auto-icon');
+      const text = document.getElementById('auto-text');
+      if (isAutoPlaying) {
+        btn.classList.add('active');
+        icon.innerText = '⏸';
+        text.innerText = 'Pause';
+      } else {
+        btn.classList.remove('active');
+        icon.innerText = '▶';
+        text.innerText = 'Auto';
+      }
+    }
+
+    // --- Champion Ceremony ---
+    function showChampionCelebration() {
+      sortAndRankTeams(contestData);
+      const champion = contestData[0];
+      sound.playChampionFanfare();
+
+      championName.innerText = champion.name;
+      document.getElementById('champion-sub').innerText = `${champion.affil} — GRAND CHAMPION`;
+      champSolved.innerText = champion.currentSolved;
+      champTime.innerText = `${champion.currentPenalty}m`;
+
+      championModal.classList.add('open');
+      myConfetti({ particleCount: 200, spread: 100, origin: { y: 0.5 }, colors: ['#F59E0B', '#FFF', '#10B981'] });
+    }
+
+    document.getElementById('btn-close-champion').addEventListener('click', (e) => {
+      e.stopPropagation();
+      championModal.classList.remove('open');
+    });
+
+    // --- Global Click & Keyboard Controls ---
+    window.addEventListener('click', (e) => {
+      if (e.target.closest('.discreet-controls') || e.target.closest('.champion-box')) return;
+      executeNextStep();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        executeNextStep();
+      } else if (e.code === 'KeyA') {
+        e.preventDefault();
+        isAutoPlaying = !isAutoPlaying;
+        updateAutoPlayButton();
+        if (isAutoPlaying) executeNextStep();
+      } else if (e.code === 'KeyM') {
+        document.getElementById('btn-sound-toggle').click();
+      } else if (e.code === 'KeyF') {
+        document.getElementById('btn-fullscreen').click();
+      } else if (e.code === 'KeyR') {
+        championModal.classList.remove('open');
+        initializeCeremony();
+      }
+    });
+
+    // --- Controls Listeners ---
+    document.getElementById('btn-auto-toggle').addEventListener('click', (e) => {
+      e.stopPropagation();
+      isAutoPlaying = !isAutoPlaying;
+      updateAutoPlayButton();
+      if (isAutoPlaying) executeNextStep();
+    });
+
+    document.getElementById('btn-sound-toggle').addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.enabled = !sound.enabled;
+      document.getElementById('btn-sound-toggle').innerText = sound.enabled ? "🔊" : "🔇";
+    });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', (e) => {
+      e.stopPropagation();
+      championModal.classList.remove('open');
+      initializeCeremony();
+    });
+
+    window.addEventListener('resize', measureHeaderSpace);
+
+    // Start
+    initializeCeremony();
+  </script>
+</body>
+</html>

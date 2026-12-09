@@ -1,0 +1,131 @@
+# ==============================================================================
+# DOMjudge Remote Judgehost Node (Run on PC 2 / Secondary Machine)
+# ==============================================================================
+services:
+  remote-judgehost-1:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-1
+    hostname: remote-pc-judge-1
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 0
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-2:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-2
+    hostname: remote-pc-judge-2
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 1
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-3:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-3
+    hostname: remote-pc-judge-3
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 2
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-4:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-4
+    hostname: remote-pc-judge-4
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 3
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-5:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-5
+    hostname: remote-pc-judge-5
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 4
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-6:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-6
+    hostname: remote-pc-judge-6
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 5
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-7:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-7
+    hostname: remote-pc-judge-7
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 6
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+  remote-judgehost-8:
+    image: domjudge/judgehost:9.0.1-custom
+    container_name: remote-judgehost-8
+    hostname: remote-pc-judge-8
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Africa/Tunis}
+      DOMSERVER_BASEURL: "http://${MAIN_SERVER_IP}:8080/"
+      JUDGEDAEMON_USERNAME: judgehost
+      JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD}
+      DAEMON_ID: 7
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw

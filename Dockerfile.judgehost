@@ -1,0 +1,78 @@
+FROM domjudge/judgehost:9.0.1
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 1. Install base dependencies and compilers in the outer container
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        curl \
+        unzip \
+        bzip2 \
+        xz-utils \
+        tar \
+        ca-certificates \
+        python3 \
+        python3-pip \
+        rustc \
+        golang-go \
+        mono-mcs \
+        mono-runtime && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# 2. Download and install modern standalone runtimes (Kotlin 2.1.0, Node.js 22 LTS, PyPy 3.10)
+RUN mkdir -p /tmp/downloads && \
+    curl -sSL https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip -o /tmp/downloads/kotlin.zip && \
+    unzip -q /tmp/downloads/kotlin.zip -d /opt/ && \
+    ln -sf /opt/kotlinc/bin/kotlinc /usr/local/bin/kotlinc && \
+    ln -sf /opt/kotlinc/bin/kotlin /usr/local/bin/kotlin && \
+    \
+    curl -sSL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz -o /tmp/downloads/node.tar.xz && \
+    tar -xJf /tmp/downloads/node.tar.xz -C /opt/ && \
+    mv /opt/node-v22.12.0-linux-x64 /opt/node && \
+    ln -sf /opt/node/bin/node /usr/local/bin/node && \
+    ln -sf /opt/node/bin/node /usr/local/bin/nodejs && \
+    ln -sf /opt/node/bin/npm /usr/local/bin/npm && \
+    \
+    curl -sSL https://downloads.python.org/pypy/pypy3.10-v7.3.17-linux64.tar.bz2 -o /tmp/downloads/pypy3.tar.bz2 && \
+    tar -xjf /tmp/downloads/pypy3.tar.bz2 -C /opt/ && \
+    mv /opt/pypy3.10-v7.3.17-linux64 /opt/pypy3 && \
+    ln -sf /opt/pypy3/bin/pypy3 /usr/local/bin/pypy3 && \
+    echo '/opt/pypy3/bin' > /etc/ld.so.conf.d/pypy.conf && \
+    ldconfig && \
+    rm -rf /tmp/downloads
+
+# 3. Setup execution chroot (/chroot/domjudge)
+RUN cp /etc/resolv.conf /chroot/domjudge/etc/resolv.conf && \
+    chroot /chroot/domjudge apt-get update && \
+    chroot /chroot/domjudge apt-get install -y --no-install-recommends \
+        python3 \
+        python3-pip \
+        rustc \
+        golang-go \
+        mono-mcs \
+        mono-runtime \
+        libbz2-1.0 \
+        libsqlite3-0 \
+        libncurses6 && \
+    # Install Kotlin 2.1 into chroot
+    cp -r /opt/kotlinc /chroot/domjudge/opt/kotlinc && \
+    ln -sf /opt/kotlinc/bin/kotlinc /chroot/domjudge/usr/local/bin/kotlinc && \
+    ln -sf /opt/kotlinc/bin/kotlin /chroot/domjudge/usr/local/bin/kotlin && \
+    # Install Node.js 22 LTS into chroot
+    cp -r /opt/node /chroot/domjudge/opt/node && \
+    ln -sf /opt/node/bin/node /chroot/domjudge/usr/local/bin/node && \
+    ln -sf /opt/node/bin/node /chroot/domjudge/usr/local/bin/nodejs && \
+    ln -sf /opt/node/bin/npm /chroot/domjudge/usr/local/bin/npm && \
+    # Install PyPy 3.10 into chroot
+    cp -r /opt/pypy3 /chroot/domjudge/opt/pypy3 && \
+    ln -sf /opt/pypy3/bin/pypy3 /chroot/domjudge/usr/local/bin/pypy3 && \
+    echo '/opt/pypy3/bin' > /chroot/domjudge/etc/ld.so.conf.d/pypy.conf && \
+    # Setup Java library path
+    echo '/usr/lib/jvm/java-21-openjdk-amd64/lib' > /chroot/domjudge/etc/ld.so.conf.d/java.conf && \
+    # Setup Go wrapper script
+    printf '#!/bin/sh\nexport GOROOT=/usr/lib/go-1.22\nexec /usr/bin/go "$@"\n' > /chroot/domjudge/usr/local/bin/go && \
+    chmod +x /chroot/domjudge/usr/local/bin/go && \
+    chroot /chroot/domjudge ldconfig && \
+    chroot /chroot/domjudge apt-get clean && \
+    rm -rf /chroot/domjudge/var/lib/apt/lists/*

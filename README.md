@@ -2,6 +2,8 @@
 
 Dockerized local DOMjudge 9.0.1 setup for LAN contests, with CPU-pinned judgehosts, multi-PC remote judging, 1-minute backups with hot-standby failover, and an ICPC Resolver award presentation.
 
+![HiveJudge custom DOMjudge welcome page](docs/assets/hivejudge-frontend.png)
+
 ## Quick start (PC 1)
 
 1. Build the custom judgehost image (requires Internet once; adds PyPy3, Rust, Go, Kotlin, Node.js, and C#):
